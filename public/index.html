@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>班级成员管理</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: "Microsoft Yahei", sans-serif;
+        }
+        body {
+            margin: 20px;
+            background-color: #f4f5f7;
+        }
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 24px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px #00000018;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .btn {
+            padding: 7px 14px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 15px;
+        }
+        .btn-blue {
+            background: #2b6cb0;
+            color: white;
+        }
+        .btn-orange {
+            background: #dd6b20;
+            color: white;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 16px 0;
+        }
+        th, td {
+            border: 1px solid #ccc;
+            padding: 10px;
+            text-align: center;
+        }
+        th {
+            background: #edf2f7;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.55);
+            align-items: center;
+            justify-content: center;
+            z-index: 99;
+        }
+        .modal-box {
+            width: 440px;
+            background: white;
+            padding: 24px;
+            border-radius: 8px;
+        }
+        .modal-box h3 {
+            margin-top: 0;
+        }
+        .form-item {
+            margin-bottom: 14px;
+        }
+        .form-item label {
+            display: block;
+            margin-bottom: 5px;
+        }
+        .form-item input {
+            width: 100%;
+            padding: 9px;
+            border: 1px solid #bbb;
+            border-radius: 4px;
+        }
+        .tip-success {
+            color: green;
+            font-weight: bold;
+        }
+        .tip-error {
+            color: red;
+            font-weight: bold;
+        }
+        .suggest-box {
+            margin-top: 20px;
+            padding:16px;
+            border:1px solid #ccc;
+            border-radius:8px;
+        }
+        textarea {
+            width:100%;
+            height:100px;
+            padding:9px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" id="app">
+        <!-- 登录页 -->
+        <div id="loginPage">
+            <h2>班级成员登录</h2>
+            <div class="form-item">
+                <label>姓名</label>
+                <input id="loginName" placeholder="请输入姓名">
+            </div>
+            <div class="form-item">
+                <label>学号</label>
+                <input id="loginSid" placeholder="请输入学号">
+            </div>
+            <div class="form-item">
+                <label>密码</label>
+                <input id="loginPwd" type="password" placeholder="请输入密码">
+            </div>
+            <button class="btn btn-blue" onclick="handleLogin()">登录</button>
+            <div id="loginTip"></div>
+        </div>
+
+        <!-- 主页 -->
+        <div id="mainPage" style="display:none;">
+            <div class="header">
+                <h2>班级成员管理</h2>
+                <div>
+                    <span>欢迎：<span id="curUserName"></span></span>
+                    <button class="btn btn-blue" onclick="openPwdModal()">修改密码</button>
+                    <button class="btn btn-blue" onclick="handleLogout()">退出</button>
+                </div>
+            </div>
+            <h3>成员名单</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>姓名</th>
+                        <th>学号</th>
+                        <th>参与次数</th>
+                        <th>身份</th>
+                    </tr>
+                </thead>
+                <tbody id="userTableBody"></tbody>
+            </table>
+            <button class="btn btn-orange" onclick="mockExport()">模拟打包导出</button>
+
+            <div class="suggest-box">
+                <h3>班级意见箱</h3>
+                <textarea id="suggestContent" placeholder="写下你的意见"></textarea>
+                <br><br>
+                <button class="btn btn-blue" onclick="submitSuggest()">提交意见</button>
+                <div id="suggestList"></div>
+            </div>
+        </div>
+
+        <!-- 修改密码弹窗 -->
+        <div class="modal" id="pwdModal">
+            <div class="modal-box">
+                <h3>修改密码</h3>
+                <div class="form-item">
+                    <label>原密码</label>
+                    <input id="oldPwd" type="password">
+                </div>
+                <div class="form-item">
+                    <label>本人学号</label>
+                    <input id="pwdSid">
+                </div>
+                <div class="form-item">
+                    <label>本人姓名</label>
+                    <input id="pwdName">
+                </div>
+                <div class="form-item">
+                    <label>新密码（≥6位）</label>
+                    <input id="newPwd" type="password">
+                </div>
+                <div class="form-item">
+                    <label>确认新密码</label>
+                    <input id="confirmPwd" type="password">
+                </div>
+                <div id="pwdTip"></div>
+                <br>
+                <button class="btn btn-blue" onclick="changePwd()">确认修改</button>
+                <button class="btn" onclick="closePwdModal()">返回</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+// 【LOCALSTORAGE 待替换为后端 fetch】初始用户数据，后续从后端接口获取
+let userList = [
+    {name:"陈振宇",sid:"2026401197",pwd:"123456",role:"总管理员",count:5},
+    {name:"张三",sid:"2026401101",pwd:"123456",role:"管理员",count:2},
+    {name:"李四",sid:"2026401102",pwd:"123456",role:"成员",count:1},
+    {name:"王五",sid:"2026401103",pwd:"123456",role:"成员",count:0}
+];
+// 【LOCALSTORAGE 待替换为后端 fetch】意见列表
+let suggestList = [];
+// 【LOCALSTORAGE 待替换为后端 fetch】当前登录用户
+let currentUser = null;
+
+// 【LOCALSTORAGE 待替换为后端 fetch】页面加载读取本地缓存
+window.onload = function(){
+    const savedUser = JSON.parse(localStorage.getItem("currentUser"));
+    if(savedUser){
+        currentUser = savedUser;
+        showMainPage();
+    }
+    renderSuggest();
+}
+
+// 【LOCALSTORAGE 待替换为后端 fetch】登录
+function handleLogin(){
+    const name = document.getElementById("loginName").value.trim();
+    let sid = document.getElementById("loginSid").value.trim().replace(/\s/g,"");
+    const pwd = document.getElementById("loginPwd").value;
+    const tip = document.getElementById("loginTip");
+    const u = userList.find(x=>x.name === name && x.sid === sid && x.pwd === pwd);
+    if(!u){
+        tip.innerText = "姓名、学号或密码错误";
+        tip.className = "tip-error";
+        return;
+    }
+    currentUser = u;
+    // 【LOCALSTORAGE 待替换为后端 fetch】登录状态存入本地
+    localStorage.setItem("currentUser",JSON.stringify(currentUser));
+    tip.innerText = "登录成功";
+    tip.className = "tip-success";
+    showMainPage();
+}
+
+// 展示主页
+function showMainPage(){
+    document.getElementById("loginPage").style.display = "none";
+    document.getElementById("mainPage").style.display = "block";
+    document.getElementById("curUserName").innerText = currentUser.name;
+    renderUserTable();
+}
+
+// 渲染名单，学号脱敏
+function renderUserTable(){
+    const tbody = document.getElementById("userTableBody");
+    tbody.innerHTML = "";
+    userList.forEach(u=>{
+        let showSid = u.sid === currentUser.sid ? u.sid : "••••••";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td>${u.name}</td>
+            <td>${showSid}</td>
+            <td>${u.count}</td>
+            <td>${u.role}</td>
+        `;
+        tbody.appendChild(tr);
+    })
+}
+
+// 打开改密码弹窗
+function openPwdModal(){
+    document.getElementById("pwdModal").style.display = "flex";
+    document.getElementById("pwdSid").value = currentUser.sid;
+    document.getElementById("pwdName").value = currentUser.name;
+    document.getElementById("pwdTip").innerText = "";
+}
+function closePwdModal(){
+    document.getElementById("pwdModal").style.display = "none";
+    // 清空表单
+    document.getElementById("oldPwd").value = "";
+    document.getElementById("newPwd").value = "";
+    document.getElementById("confirmPwd").value = "";
+}
+
+// 【LOCALSTORAGE 待替换为后端 fetch】修改密码逻辑
+function changePwd(){
+    const oldPwd = document.getElementById("oldPwd").value;
+    const sid = document.getElementById("pwdSid").value.trim();
+    const name = document.getElementById("pwdName").value.trim();
+    const newPwd = document.getElementById("newPwd").value;
+    const confirmPwd = document.getElementById("confirmPwd").value;
+    const tip = document.getElementById("pwdTip");
+
+    const target = userList.find(x=>x.name === name && x.sid === sid && x.pwd === oldPwd);
+    if(!target){
+        tip.innerText = "原密码、姓名、学号不匹配！";
+        tip.className = "tip-error";
+        return;
+    }
+    if(newPwd.length < 6){
+        tip.innerText = "新密码至少6位";
+        tip.className = "tip-error";
+        return;
+    }
+    if(newPwd !== confirmPwd){
+        tip.innerText = "两次新密码不一致";
+        tip.className = "tip-error";
+        return;
+    }
+    target.pwd = newPwd;
+    currentUser.pwd = newPwd;
+    // 【LOCALSTORAGE 待替换为后端 fetch】更新本地缓存
+    localStorage.setItem("currentUser",JSON.stringify(currentUser));
+    tip.innerText = "✅ 修改成功";
+    tip.className = "tip-success";
+    setTimeout(()=>{
+        closePwdModal();
+    },1500)
+}
+
+// 【LOCALSTORAGE 待替换为后端 fetch】提交意见
+function submitSuggest(){
+    const content = document.getElementById("suggestContent").value.trim();
+    if(!content){
+        alert("意见内容不能为空");
+        return;
+    }
+    suggestList.push({
+        sid: currentUser.sid,
+        name: currentUser.name,
+        content: content
+    });
+    // 【LOCALSTORAGE 待替换为后端 fetch】保存意见
+    localStorage.setItem("suggestList",JSON.stringify(suggestList));
+    document.getElementById("suggestContent").value = "";
+    renderSuggest();
+}
+
+// 【LOCALSTORAGE 待替换为后端 fetch】渲染意见列表
+function renderSuggest(){
+    const saved = localStorage.getItem("suggestList");
+    if(saved) suggestList = JSON.parse(saved);
+    const wrap = document.getElementById("suggestList");
+    wrap.innerHTML = "<h4>已提交意见：</h4>";
+    suggestList.forEach(item=>{
+        wrap.innerHTML += `<div style="padding:8px;border-bottom:1px solid #eee;">${item.name}：${item.content}</div>`
+    })
+}
+
+// 模拟导出
+function mockExport(){
+    alert("模拟导出：打包文件按姓名建立文件夹，不携带他人完整学号。这是前端演示效果。");
+}
+
+// 【LOCALSTORAGE 待替换为后端 fetch】退出登录
+function handleLogout(){
+    currentUser = null;
+    localStorage.removeItem("currentUser");
+    document.getElementById("loginPage").style.display = "block";
+    document.getElementById("mainPage").style.display = "none";
+}
+</script>
+</body>
+</html>
