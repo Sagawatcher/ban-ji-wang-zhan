@@ -193,46 +193,53 @@
     </div>
 
 <script>
-// 【LOCALSTORAGE 待替换为后端 fetch】初始用户数据，后续从后端接口获取
-let userList = [
-    {name:"陈振宇",sid:"2026401197",pwd:"123456",role:"总管理员",count:5},
-    {name:"张三",sid:"2026401101",pwd:"123456",role:"管理员",count:2},
-    {name:"李四",sid:"2026401102",pwd:"123456",role:"成员",count:1},
-    {name:"王五",sid:"2026401103",pwd:"123456",role:"成员",count:0}
-];
-// 【LOCALSTORAGE 待替换为后端 fetch】意见列表
-let suggestList = [];
-// 【LOCALSTORAGE 待替换为后端 fetch】当前登录用户
+// 当前登录用户（仅保存登录态，账号密码校验以服务器为准）
 let currentUser = null;
 
-// 【LOCALSTORAGE 待替换为后端 fetch】页面加载读取本地缓存
+// 页面加载：读取本地保存的登录态，有则直接进主页并从后端拉数据
 window.onload = function(){
     const savedUser = JSON.parse(localStorage.getItem("currentUser"));
     if(savedUser){
         currentUser = savedUser;
         showMainPage();
+        loadUserList();
+        loadSuggestList();
     }
-    renderSuggest();
 }
 
-// 【LOCALSTORAGE 待替换为后端 fetch】登录
-function handleLogin(){
+// 登录：调用后端 /api/login
+async function handleLogin(){
     const name = document.getElementById("loginName").value.trim();
-    let sid = document.getElementById("loginSid").value.trim().replace(/\s/g,"");
+    const sid = document.getElementById("loginSid").value.trim().replace(/\s/g,"");
     const pwd = document.getElementById("loginPwd").value;
     const tip = document.getElementById("loginTip");
-    const u = userList.find(x=>x.name === name && x.sid === sid && x.pwd === pwd);
-    if(!u){
-        tip.innerText = "姓名、学号或密码错误";
+
+    try {
+        const res = await fetch("/api/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, sid, pwd })
+        });
+        const data = await res.json();
+
+        if(!data.ok){
+            tip.innerText = data.msg || "登录失败";
+            tip.className = "tip-error";
+            return;
+        }
+
+        currentUser = data.user;
+        localStorage.setItem("currentUser", JSON.stringify(currentUser));
+        tip.innerText = "登录成功";
+        tip.className = "tip-success";
+        showMainPage();
+        loadUserList();
+        loadSuggestList();
+    } catch (err) {
+        console.error(err);
+        tip.innerText = "网络异常，请稍后重试";
         tip.className = "tip-error";
-        return;
     }
-    currentUser = u;
-    // 【LOCALSTORAGE 待替换为后端 fetch】登录状态存入本地
-    localStorage.setItem("currentUser",JSON.stringify(currentUser));
-    tip.innerText = "登录成功";
-    tip.className = "tip-success";
-    showMainPage();
 }
 
 // 展示主页
@@ -240,19 +247,32 @@ function showMainPage(){
     document.getElementById("loginPage").style.display = "none";
     document.getElementById("mainPage").style.display = "block";
     document.getElementById("curUserName").innerText = currentUser.name;
-    renderUserTable();
 }
 
-// 渲染名单，学号脱敏
-function renderUserTable(){
+// 从后端拉成员名单并渲染（学号脱敏由后端处理）
+async function loadUserList(){
+    try {
+        const res = await fetch("/api/user-list?sid=" + encodeURIComponent(currentUser.sid));
+        const data = await res.json();
+        if(!data.ok){
+            alert(data.msg || "获取名单失败");
+            return;
+        }
+        renderUserTable(data.list);
+    } catch (err) {
+        console.error(err);
+        alert("获取名单网络异常");
+    }
+}
+
+function renderUserTable(list){
     const tbody = document.getElementById("userTableBody");
     tbody.innerHTML = "";
-    userList.forEach(u=>{
-        let showSid = u.sid === currentUser.sid ? u.sid : "••••••";
+    list.forEach(u=>{
         const tr = document.createElement("tr");
         tr.innerHTML = `
             <td>${u.name}</td>
-            <td>${showSid}</td>
+            <td>${u.sid}</td>
             <td>${u.count}</td>
             <td>${u.role}</td>
         `;
@@ -269,14 +289,13 @@ function openPwdModal(){
 }
 function closePwdModal(){
     document.getElementById("pwdModal").style.display = "none";
-    // 清空表单
     document.getElementById("oldPwd").value = "";
     document.getElementById("newPwd").value = "";
     document.getElementById("confirmPwd").value = "";
 }
 
-// 【LOCALSTORAGE 待替换为后端 fetch】修改密码逻辑
-function changePwd(){
+// 修改密码：调用后端 /api/change-pwd
+async function changePwd(){
     const oldPwd = document.getElementById("oldPwd").value;
     const sid = document.getElementById("pwdSid").value.trim();
     const name = document.getElementById("pwdName").value.trim();
@@ -284,12 +303,6 @@ function changePwd(){
     const confirmPwd = document.getElementById("confirmPwd").value;
     const tip = document.getElementById("pwdTip");
 
-    const target = userList.find(x=>x.name === name && x.sid === sid && x.pwd === oldPwd);
-    if(!target){
-        tip.innerText = "原密码、姓名、学号不匹配！";
-        tip.className = "tip-error";
-        return;
-    }
     if(newPwd.length < 6){
         tip.innerText = "新密码至少6位";
         tip.className = "tip-error";
@@ -300,42 +313,83 @@ function changePwd(){
         tip.className = "tip-error";
         return;
     }
-    target.pwd = newPwd;
-    currentUser.pwd = newPwd;
-    // 【LOCALSTORAGE 待替换为后端 fetch】更新本地缓存
-    localStorage.setItem("currentUser",JSON.stringify(currentUser));
-    tip.innerText = "✅ 修改成功";
-    tip.className = "tip-success";
-    setTimeout(()=>{
-        closePwdModal();
-    },1500)
+
+    try {
+        const res = await fetch("/api/change-pwd", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, sid, oldPwd, newPwd })
+        });
+        const data = await res.json();
+
+        if(!data.ok){
+            tip.innerText = data.msg || "修改失败";
+            tip.className = "tip-error";
+            return;
+        }
+
+        tip.innerText = "✅ 修改成功";
+        tip.className = "tip-success";
+        setTimeout(()=>{
+            closePwdModal();
+        },1500)
+    } catch (err) {
+        console.error(err);
+        tip.innerText = "网络异常，请稍后重试";
+        tip.className = "tip-error";
+    }
 }
 
-// 【LOCALSTORAGE 待替换为后端 fetch】提交意见
-function submitSuggest(){
+// 提交意见：调用后端 /api/suggest
+async function submitSuggest(){
     const content = document.getElementById("suggestContent").value.trim();
     if(!content){
         alert("意见内容不能为空");
         return;
     }
-    suggestList.push({
-        sid: currentUser.sid,
-        name: currentUser.name,
-        content: content
-    });
-    // 【LOCALSTORAGE 待替换为后端 fetch】保存意见
-    localStorage.setItem("suggestList",JSON.stringify(suggestList));
-    document.getElementById("suggestContent").value = "";
-    renderSuggest();
+    try {
+        const res = await fetch("/api/suggest", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                sid: currentUser.sid,
+                name: currentUser.name,
+                content: content
+            })
+        });
+        const data = await res.json();
+        if(!data.ok){
+            alert(data.msg || "提交失败");
+            return;
+        }
+        document.getElementById("suggestContent").value = "";
+        loadSuggestList();
+    } catch (err) {
+        console.error(err);
+        alert("提交失败，网络异常");
+    }
 }
 
-// 【LOCALSTORAGE 待替换为后端 fetch】渲染意见列表
-function renderSuggest(){
-    const saved = localStorage.getItem("suggestList");
-    if(saved) suggestList = JSON.parse(saved);
+// 从后端拉意见列表并渲染
+async function loadSuggestList(){
+    try {
+        const res = await fetch("/api/suggest-list");
+        const data = await res.json();
+        if(!data.ok){
+            alert(data.msg || "读取意见失败");
+            return;
+        }
+        renderSuggest(data.list);
+    } catch (err) {
+        console.error(err);
+        alert("读取意见网络异常");
+    }
+}
+
+function renderSuggest(list){
     const wrap = document.getElementById("suggestList");
     wrap.innerHTML = "<h4>已提交意见：</h4>";
-    suggestList.forEach(item=>{
+    list.forEach(item=>{
         wrap.innerHTML += `<div style="padding:8px;border-bottom:1px solid #eee;">${item.name}：${item.content}</div>`
     })
 }
@@ -345,7 +399,7 @@ function mockExport(){
     alert("模拟导出：打包文件按姓名建立文件夹，不携带他人完整学号。这是前端演示效果。");
 }
 
-// 【LOCALSTORAGE 待替换为后端 fetch】退出登录
+// 退出登录：清掉本地登录态
 function handleLogout(){
     currentUser = null;
     localStorage.removeItem("currentUser");
